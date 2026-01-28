@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full bg-slate-950">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Focus Tasks</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: [
+                "-apple-system",
+                "BlinkMacSystemFont",
+                '"SF Pro Text"',
+                "system-ui",
+                "sans-serif",
+              ],
+            },
+          },
+        },
+      };
+    </script>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script
+      crossorigin
+      src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"
+    ></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  </head>
+  <body class="h-full font-sans antialiased text-slate-100">
+    <div id="root" class="h-full"></div>
+
+    <script type="text/babel">
+      const API_BASE = "/api/todos";
+
+      function classNames(...classes) {
+        return classes.filter(Boolean).join(" ");
+      }
+
+      function useTodos() {
+        const [todos, setTodos] = React.useState([]);
+        const [loading, setLoading] = React.useState(true);
+        const [error, setError] = React.useState(null);
+
+        const fetchTodos = React.useCallback(async () => {
+          setLoading(true);
+          setError(null);
+          try {
+            const res = await fetch(API_BASE);
+            if (!res.ok) throw new Error("Failed to load todos");
+            const data = await res.json();
+            setTodos(data);
+          } catch (e) {
+            setError(e.message || "Something went wrong");
+          } finally {
+            setLoading(false);
+          }
+        }, []);
+
+        React.useEffect(() => {
+          fetchTodos();
+        }, [fetchTodos]);
+
+        const addTodo = async (payload) => {
+          setError(null);
+          try {
+            const res = await fetch(API_BASE, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload),
+            });
+            if (!res.ok) throw new Error("Unable to create task");
+            const created = await res.json();
+            setTodos((prev) => [created, ...prev]);
+          } catch (e) {
+            setError(e.message || "Something went wrong");
+          }
+        };
+
+        const updateTodo = async (id, payload) => {
+          setError(null);
+          try {
+            const res = await fetch(`${API_BASE}/${id}`, {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload),
+            });
+            if (!res.ok) throw new Error("Unable to update task");
+            const updated = await res.json();
+            setTodos((prev) =>
+              prev.map((t) => (t.id === id ? { ...t, ...updated } : t))
+            );
+          } catch (e) {
+            setError(e.message || "Something went wrong");
+          }
+        };
+
+        const removeTodo = async (id) => {
+          setError(null);
+          try {
+            const res = await fetch(`${API_BASE}/${id}`, {
+              method: "DELETE",
+            });
+            if (!res.ok) throw new Error("Unable to delete task");
+            setTodos((prev) => prev.filter((t) => t.id !== id));
+          } catch (e) {
+            setError(e.message || "Something went wrong");
+          }
+        };
+
+        return {
+          todos,
+          loading,
+          error,
+          addTodo,
+          updateTodo,
+          removeTodo,
+          refetch: fetchTodos,
+        };
+      }
+
+      function App() {
+        const { todos, loading, error, addTodo, updateTodo, removeTodo } =
+          useTodos();
+        const [title, setTitle] = React.useState("");
+        const [description, setDescription] = React.useState("");
+        const [submitting, setSubmitting] = React.useState(false);
+
+        const handleSubmit = async (e) => {
+          e.preventDefault();
+          if (!title.trim()) return;
+          setSubmitting(true);
+          await addTodo({ title: title.trim(), description: description || null });
+          setTitle("");
+          setDescription("");
+          setSubmitting(false);
+        };
+
+        const active = todos.filter((t) => !t.completed);
+        const done = todos.filter((t) => t.completed);
+
+        return (
+          <div className="flex h-full items-center justify-center px-4">
+            <div className="w-full max-w-xl rounded-3xl border border-slate-800 bg-slate-900/60 p-6 shadow-[0_18px_60px_rgba(0,0,0,0.8)] backdrop-blur">
+              <header className="mb-6 flex items-center justify-between">
+                <div>
+                  <p className="text-xs uppercase tracking-[0.2em] text-slate-400">
+                    Today
+                  </p>
+                  <h1 className="mt-1 text-2xl font-semibold text-slate-50">
+                    Focus list
+                  </h1>
+                </div>
+                <div className="flex items-center gap-2 text-xs text-slate-400">
+                  <span
+                    className={classNames(
+                      "inline-flex h-5 w-5 items-center justify-center rounded-full border border-slate-700 text-[10px]",
+                      active.length === 0 && "border-emerald-400 text-emerald-400"
+                    )}
+                  >
+                    {active.length}
+                  </span>
+                  <span className="hidden sm:inline">open</span>
+                </div>
+              </header>
+
+              <form
+                onSubmit={handleSubmit}
+                className="mb-5 space-y-3 rounded-2xl bg-slate-900/70 p-3 ring-1 ring-slate-800"
+              >
+                <input
+                  type="text"
+                  placeholder="New task"
+                  className="w-full border-0 bg-transparent px-2 py-1 text-sm text-slate-50 placeholder:text-slate-500 focus:outline-none focus:ring-0"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  maxLength={255}
+                />
+                <div className="flex items-end gap-3">
+                  <textarea
+                    placeholder="Optional note"
+                    className="min-h-[48px] flex-1 resize-none border-0 bg-transparent px-2 py-1 text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none focus:ring-0"
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    maxLength={1024}
+                  />
+                  <button
+                    type="submit"
+                    disabled={!title.trim() || submitting}
+                    className={classNames(
+                      "inline-flex items-center justify-center rounded-xl px-4 py-2 text-xs font-medium transition",
+                      "bg-slate-50 text-slate-900 hover:bg-white active:bg-slate-200",
+                      "disabled:cursor-default disabled:bg-slate-700 disabled:text-slate-400"
+                    )}
+                  >
+                    {submitting ? "Saving…" : "Add"}
+                  </button>
+                </div>
+              </form>
+
+              {error && (
+                <p className="mb-3 text-xs text-rose-400">
+                  {error} · Please try again.
+                </p>
+              )}
+
+              <main className="space-y-4">
+                {loading ? (
+                  <p className="text-xs text-slate-500">Loading tasks…</p>
+                ) : todos.length === 0 ? (
+                  <p className="text-xs text-slate-500">
+                    No tasks yet. Add your first focus item.
+                  </p>
+                ) : (
+                  <>
+                    <section className="space-y-1">
+                      {active.map((todo) => (
+                        <TodoRow
+                          key={todo.id}
+                          todo={todo}
+                          onToggle={() =>
+                            updateTodo(todo.id, { completed: !todo.completed })
+                          }
+                          onDelete={() => removeTodo(todo.id)}
+                          onEdit={(updates) => updateTodo(todo.id, updates)}
+                        />
+                      ))}
+                    </section>
+                    {done.length > 0 && (
+                      <section className="pt-3">
+                        <div className="mb-1 flex items-center justify-between text-[10px] uppercase tracking-[0.18em] text-slate-500">
+                          <span>Completed</span>
+                          <span>{done.length}</span>
+                        </div>
+                        <div className="space-y-1 opacity-75">
+                          {done.map((todo) => (
+                            <TodoRow
+                              key={todo.id}
+                              todo={todo}
+                              onToggle={() =>
+                                updateTodo(todo.id, {
+                                  completed: !todo.completed,
+                                })
+                              }
+                              onDelete={() => removeTodo(todo.id)}
+                              onEdit={(updates) => updateTodo(todo.id, updates)}
+                            />
+                          ))}
+                        </div>
+                      </section>
+                    )}
+                  </>
+                )}
+              </main>
+            </div>
+          </div>
+        );
+      }
+
+      function TodoRow({ todo, onToggle, onDelete, onEdit }) {
+        const [isEditing, setIsEditing] = React.useState(false);
+        const [value, setValue] = React.useState(todo.title);
+
+        const handleBlur = async () => {
+          setIsEditing(false);
+          const trimmed = value.trim();
+          if (!trimmed || trimmed === todo.title) {
+            setValue(todo.title);
+            return;
+          }
+          await onEdit({ title: trimmed });
+        };
+
+        return (
+          <div className="group flex items-center gap-3 rounded-2xl bg-slate-900/60 px-3 py-2.5 ring-1 ring-slate-800">
+            <button
+              onClick={onToggle}
+              className={classNames(
+                "flex h-4 w-4 items-center justify-center rounded-full border transition",
+                todo.completed
+                  ? "border-emerald-400 bg-emerald-400/90"
+                  : "border-slate-600 bg-slate-950"
+              )}
+            >
+              {todo.completed && (
+                <span className="h-2 w-2 rounded-full bg-slate-900"></span>
+              )}
+            </button>
+            <div className="flex-1">
+              {isEditing ? (
+                <input
+                  autoFocus
+                  value={value}
+                  onChange={(e) => setValue(e.target.value)}
+                  onBlur={handleBlur}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.target.blur();
+                    } else if (e.key === "Escape") {
+                      setIsEditing(false);
+                      setValue(todo.title);
+                    }
+                  }}
+                  className="w-full border-0 bg-transparent text-xs text-slate-50 focus:outline-none focus:ring-0"
+                />
+              ) : (
+                <button
+                  onClick={() => setIsEditing(true)}
+                  className={classNames(
+                    "w-full text-left text-xs text-slate-100",
+                    todo.completed && "text-slate-500 line-through"
+                  )}
+                >
+                  {todo.title}
+                </button>
+              )}
+              {todo.description && (
+                <p className="mt-0.5 text-[11px] text-slate-500 line-clamp-2">
+                  {todo.description}
+                </p>
+              )}
+            </div>
+            <button
+              onClick={onDelete}
+              className="ml-1 hidden text-xs text-slate-500 transition hover:text-slate-300 group-hover:inline"
+            >
+              ×
+            </button>
+          </div>
+        );
+      }
+
+      const root = ReactDOM.createRoot(document.getElementById("root"));
+      root.render(<App />);
+    </script>
+  </body>
+</html>
+
